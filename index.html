@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ทบ.344-202 - แผนกวิชาค้นหาเป้าหมาย</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#0056b3">
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').then(reg => console.log('PWA Ready'));
+            });
+        }
+    </script>
+
+    <style>
+        :root { --red: #ff0000; --green: #c8e6c9; --blue: #0056b3; }
+        body { font-family: 'Sarabun', sans-serif; padding: 10px; background: #f4f4f4; font-size: 13px; }
+        .main-header { text-align: center; font-size: 18px; font-weight: bold; margin-bottom: 15px; text-decoration: underline; color: var(--blue); }
+        .container { background: white; padding: 25px; box-shadow: 0 0 10px rgba(0,0,0,0.1); width: 1050px; margin: auto; border: 1px solid #ccc; box-sizing: border-box; margin-bottom: 20px; position: relative; }
+        
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid black; margin-bottom: 10px; }
+        th, td { border: 1px solid black; padding: 4px; text-align: center; vertical-align: middle; height: 42px; position: relative; }
+        
+        .header-row td { font-weight: bold; font-size: 15px; background-color: #eee; }
+        input { width: 95%; border: none; text-align: center; font-size: 14px; outline: none; background: transparent; font-family: 'Sarabun', sans-serif; border-bottom: 1px dashed #ccc; }
+        input:focus { background: #fffde7; border-bottom: 1px solid var(--blue); }
+        
+        .strike-red-long::after { content: ""; position: absolute; left: 0; top: 50%; width: 100%; height: 2px; background: var(--red); display: none; z-index: 10; }
+        .has-strike::after { display: block; }
+        
+        .active-green { background-color: var(--green) !important; font-weight: bold; }
+        .res-bold { font-weight: bold; color: var(--blue); font-size: 15px; }
+        .bg-gray { background-color: #f9f9f9; }
+        
+        .col-st { width: 6.5%; } 
+        .col-coord { width: 16.5%; } 
+
+        .controls { position: fixed; bottom: 20px; right: 20px; display: flex; gap: 10px; z-index: 1000; }
+        button { padding: 12px 24px; cursor: pointer; border-radius: 8px; border: none; font-size: 15px; font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.2); transition: 0.2s; }
+        .btn-add { background: #28a745; color: white; }
+        .btn-print { background: var(--blue); color: white; }
+        .btn-reset { background: #dc3545; color: white; }
+        button:hover { transform: translateY(-2px); opacity: 0.9; }
+        
+        @media print { 
+            .controls, .no-print { display: none; } 
+            body { padding: 0; background: white; } 
+            .container { box-shadow: none; width: 100%; border: none; margin: 0 0 50px 0; padding: 5px; page-break-after: always; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-header">แบบฟอร์มคำนวณพิกัด ทบ.344-202</div>
+<div id="forms-wrapper"></div>
+
+<div class="controls no-print">
+    <button class="btn-add" onclick="addNewStation()">+ เพิ่มสถานีถัดไป</button>
+    <button class="btn-print" onclick="window.print()">พิมพ์ทั้งหมด (PDF)</button>
+    <button class="btn-reset" onclick="if(confirm('ล้างข้อมูลทั้งหมด?')) location.reload()">ล้างข้อมูล</button>
+</div>
+
+<template id="station-template">
+    <div class="container station-form">
+        <table>
+            <tr class="header-row">
+                <td colspan="2">มุมภาค</td>
+                <td colspan="2" style="width: 21%;">แบบคำนวณพิกัดและความสูง</td>
+                <td colspan="4" style="width: 56%;">พิกัดฉาก</td>
+            </tr>
+            <tr>
+                <td>มุมภาค ไป ส.หลัง</td>
+                <td><input type="number" class="az_back" step="0.1"></td>
+                <td>มุมดิ่ง +/- (มิล.)</td>
+                <td>ภาพ</td>
+                <td class="col-st"><input type="text" placeholder="สถานี"></td>
+                <td colspan="3" class="bg-gray" style="font-weight:bold;">พิกัดเริ่มต้น (อ. / น. / ส.)</td>
+            </tr>
+            <tr>
+                <td>+ มุมที่วัดได้</td>
+                <td><input type="number" class="measured_ang" step="0.1"></td>
+                <td rowspan="2"><input type="number" class="vert_ang" step="0.1" placeholder="+/-"></td>
+                <td class="q1">จ.1 (ตอ.+ ตน.+)</td>
+                <td class="col-st"><input type="text"></td> 
+                <td class="col-coord">อ. <input type="number" class="base_e" step="0.1"></td>
+                <td class="col-coord">น. <input type="number" class="base_n" step="0.1"></td>
+                <td class="col-coord">ส. <input type="number" class="base_h" step="0.1"></td>
+            </tr>
+            <tr>
+                <td class="bg-gray">ผลบวก</td>
+                <td class="sum_val res-bold">0.0</td>
+                <td class="q2">จ.2 (ตอ.+ ตน.-)</td>
+                <td class="col-st"><input type="text"></td>
+                <td class="bg-gray">ตอ. +/-</td>
+                <td class="bg-gray">ตน. +/-</td>
+                <td class="bg-gray">ตส. +/-</td>
+            </tr>
+            <tr>
+                <td class="cell_6400_label strike-red-long">- 6400</td>
+                <td class="cell_6400_val strike-red-long">6400</td>
+                <td rowspan="2" class="bg-gray">ระยะราบ (เมตร)</td>
+                <td class="q3">จ.3 (ตอ.- ตน.-)</td>
+                <td class="col-st"><input type="text"></td>
+                <td class="res_e_diff res-bold"></td>
+                <td class="res_n_diff res-bold"></td>
+                <td class="res_h_diff res-bold"></td>
+            </tr>
+            <tr>
+                <td class="bg-gray">มุมภาค ไป ส.หน้า</td>
+                <td class="az_front res-bold" style="color:red;">0.0</td>
+                <td class="q4">จ.4 (ตอ.- ตน.+)</td>
+                <td class="col-st"><input type="text"></td>
+                <td colspan="3" class="bg-gray" style="font-weight:bold;">พิกัดสถานีปลายทาง</td>
+            </tr>
+            <tr>
+                <td>+/- 3200</td>
+                <td>3200</td>
+                <td colspan="2" rowspan="2">
+                    <input type="number" class="dist_h" placeholder="0.000" step="0.001" style="font-size:18px; color:red; font-weight:bold;">
+                </td>
+                <td class="col-st"><input type="text"></td>
+                <td class="bg-gray">อ.</td>
+                <td class="bg-gray">น.</td>
+                <td class="bg-gray">ส.</td>
+            </tr>
+            <tr>
+                <td class="bg-gray">มุมภาค ไป ส.หลัง (ใหม่)</td>
+                <td class="az_back_new res-bold">0.0</td>
+                <td class="col-st"><input type="text"></td> 
+                <td class="final_e res-bold"></td>
+                <td class="final_n res-bold"></td>
+                <td class="final_h res-bold"></td>
+            </tr>
+        </table>
+    </div>
+</template>
+
+<script>
+    let stationCount = 0;
+
+    function addNewStation(initialValues = null) {
+        stationCount++;
+        const wrapper = document.getElementById('forms-wrapper');
+        const temp = document.getElementById('station-template');
+        const clone = temp.content.cloneNode(true);
+        const container = clone.querySelector('.container');
+        container.id = `station-${stationCount}`;
+        wrapper.appendChild(clone);
+
+        const currentForm = document.getElementById(`station-${stationCount}`);
+        
+        if (initialValues) {
+            currentForm.querySelector('.az_back').value = parseFloat(initialValues.azBack).toFixed(1);
+            currentForm.querySelector('.base_e').value = parseFloat(initialValues.e).toFixed(1);
+            currentForm.querySelector('.base_n').value = parseFloat(initialValues.n).toFixed(1);
+            currentForm.querySelector('.base_h').value = parseFloat(initialValues.h).toFixed(1);
+        }
+
+        currentForm.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', () => calculate(currentForm));
+        });
+        calculate(currentForm);
+        if (stationCount > 1) currentForm.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function calculate(form) {
+        const azB = parseFloat(form.querySelector('.az_back').value) || 0;
+        const mAng = parseFloat(form.querySelector('.measured_ang').value) || 0;
+        const distH = parseFloat(form.querySelector('.dist_h').value) || 0;
+        const vAng = parseFloat(form.querySelector('.vert_ang').value) || 0;
+        const bE = parseFloat(form.querySelector('.base_e').value) || 0;
+        const bN = parseFloat(form.querySelector('.base_n').value) || 0;
+        const bH = parseFloat(form.querySelector('.base_h').value) || 0;
+
+        let sum = azB + mAng;
+        form.querySelector('.sum_val').innerText = sum.toFixed(1);
+
+        let azF = sum;
+        const label6400 = form.querySelector('.cell_6400_label');
+        const val6400 = form.querySelector('.cell_6400_val');
+
+        if (sum > 6400) {
+            azF = sum - 6400;
+            label6400.classList.remove('has-strike');
+            val6400.classList.remove('has-strike');
+        } else {
+            label6400.classList.add('has-strike');
+            val6400.classList.add('has-strike');
+        }
+        form.querySelector('.az_front').innerText = azF.toFixed(1);
+
+        let azBNew = (azF > 3200) ? (azF - 3200) : (azF + 3200);
+        form.querySelector('.az_back_new').innerText = azBNew.toFixed(1);
+
+        form.querySelectorAll('[class^="q"]').forEach(el => el.classList.remove('active-green'));
+        if (azF >= 0 && azF <= 1600) form.querySelector('.q1').classList.add('active-green');
+        else if (azF > 1600 && azF <= 3200) form.querySelector('.q2').classList.add('active-green');
+        else if (azF > 3200 && azF <= 4800) form.querySelector('.q3').classList.add('active-green');
+        else if (azF > 4800 && azF <= 6400) form.querySelector('.q4').classList.add('active-green');
+
+        const radAz = azF * (0.05625 * Math.PI / 180);
+        const radVert = vAng * (0.05625 * Math.PI / 180);
+        let dE = distH * Math.sin(radAz);
+        let dN = distH * Math.cos(radAz);
+        let dH = distH * Math.tan(radVert);
+
+        if (distH > 0) {
+            // ปรับ ตอ. ตน. ตส. เป็น 1 ตำแหน่ง
+            form.querySelector('.res_e_diff').innerText = (dE >= 0 ? "+" : "") + dE.toFixed(1);
+            form.querySelector('.res_n_diff').innerText = (dN >= 0 ? "+" : "") + dN.toFixed(1);
+            form.querySelector('.res_h_diff').innerText = (dH >= 0 ? "+" : "") + dH.toFixed(1);
+            
+            // ปรับ อ. น. ส. ปลายทาง เป็น 1 ตำแหน่ง
+            form.querySelector('.final_e').innerText = (bE + dE).toFixed(1);
+            form.querySelector('.final_n').innerText = (bN + dN).toFixed(1);
+            form.querySelector('.final_h').innerText = (bH + dH).toFixed(1);
+        } else {
+            form.querySelector('.res_e_diff').innerText = "";
+            form.querySelector('.res_n_diff').innerText = "";
+            form.querySelector('.res_h_diff').innerText = "";
+            form.querySelector('.final_e').innerText = "";
+            form.querySelector('.final_n').innerText = "";
+            form.querySelector('.final_h').innerText = "";
+        }
+    }
+
+    const originalAddNewStation = addNewStation;
+    addNewStation = function() {
+        if (stationCount === 0) {
+            originalAddNewStation();
+        } else {
+            const lastForm = document.getElementById(`station-${stationCount}`);
+            const azBackNext = lastForm.querySelector('.az_back_new').innerText;
+            const eNext = lastForm.querySelector('.final_e').innerText;
+            const nNext = lastForm.querySelector('.final_n').innerText;
+            const hNext = lastForm.querySelector('.final_h').innerText;
+
+            if (eNext === "") {
+                alert("กรุณากรอกระยะราบให้ครบก่อนเพิ่มสถานี");
+                return;
+            }
+
+            originalAddNewStation({
+                azBack: azBackNext,
+                e: eNext,
+                n: nNext,
+                h: hNext
+            });
+        }
+    };
+
+    window.onload = () => addNewStation();
+</script>
+</body>
+</html>
